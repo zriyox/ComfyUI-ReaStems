@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 import tempfile
 import threading
@@ -81,10 +82,17 @@ def _is_url(source: str) -> bool:
 
 def _resolve_input_file(source: str) -> Path:
     """API 传来的路径不可信：只认 input 目录内的文件（解析软链后再判断），防止读到机器上别的文件。"""
-    input_dir = folder_paths.get_input_directory()
-    candidate = Path(source) if Path(source).is_absolute() else Path(input_dir) / source
-    if not folder_paths.is_within_directory(input_dir, str(candidate)):
+    # 自己做 realpath + commonpath（同 ComfyUI 新版 folder_paths.is_within_directory），老版本 ComfyUI 没有那个函数
+    try:
+        input_dir = os.path.realpath(folder_paths.get_input_directory())
+        raw = source if os.path.isabs(source) else os.path.join(input_dir, source)
+        real = os.path.realpath(raw)
+        inside = os.path.commonpath((input_dir, real)) == input_dir
+    except ValueError:  # 路径里有 \0，或 Windows 上跨盘
+        inside = False
+    if not inside:
         raise ValueError(f"只允许 input 目录内的文件：{source}")
+    candidate = Path(real)  # 后面读解析过的真实路径
     if not candidate.is_file():
         raise FileNotFoundError(f"找不到音频文件：{source}")
     return candidate

@@ -1,6 +1,6 @@
 """端到端反例：对运行中的 ComfyUI 核对入参校验和缓存。
 
-1. 加载音频给 input 目录外的路径 → 执行报错，不读文件
+1. 加载音频给 input 目录外的路径、或 input 里指向外面的软链 → 执行报错，不读文件
 2. 保存文本的 extension 传下拉框以外的值（API 能绕过下拉框）→ 被拒，output 目录外不出现文件
 3. input 目录里同名文件换了内容 → 加载节点重新执行，不吃旧缓存
 
@@ -62,17 +62,32 @@ def main() -> int:
     if "只允许 input 目录内的文件" not in msg:
         problems.append(f"越界路径没被拒：{msg[:200]}")
 
+    # 1b. input 目录里的软链指向目录外
+    link = input_dir / f"guard_link_{uuid.uuid4().hex[:8]}.wav"
+    link.symlink_to("/etc/hostname")
+    try:
+        pid, _ = submit(server, {"1": {"class_type": "ReaStemsLoadAudio", "inputs": {"source": link.name, "timeout_s": 10}},
+                                 "2": {"class_type": "ReaStemsSaveAudio", "inputs": {"audio": ["1", 0], "filename_prefix": "rea_guard/x"}}})
+        msg = error_message(wait(server, pid)) if pid else "提交被拒"
+    finally:
+        link.unlink(missing_ok=True)
+    print("1b 软链越界：", msg[:120])
+    if "只允许 input 目录内的文件" not in msg:
+        problems.append(f"软链越界没被拒：{msg[:200]}")
+
     # 2. extension 越界
     marker = f"guard_{uuid.uuid4().hex[:8]}"
-    escaped = output_dir.parent / f"{marker}_00001_.x"
     pid, body = submit(server, {"1": {"class_type": "ReaStemsSaveText", "inputs": {
         "text": "x", "filename_prefix": marker, "extension": "../x"}}})
     msg = error_message(wait(server, pid)) if pid else json.dumps(body, ensure_ascii=False)
     print("2 非法扩展名：", msg[:120])
-    if pid and "extension 只能是" not in msg:
-        problems.append(f"非法扩展名没被拒：{msg[:200]}")
-    if list(output_dir.parent.glob(f"{marker}*")) or escaped.exists():
-        problems.append("output 目录外出现了文件")
+    if pid:  # 入队了：要由节点自己的校验拦下
+        if "extension 只能是" not in msg:
+            problems.append(f"非法扩展名没被拒：{msg[:200]}")
+    elif "extension" not in msg:  # 提交阶段被 ComfyUI 核心拦下：原因必须是 extension
+        problems.append(f"提交被拒但原因与 extension 无关：{msg[:200]}")
+    if list(output_dir.parent.rglob(f"{marker}*")):
+        problems.append("出现了这次写的文件（应一个都没有）")
 
     # 3. 同名文件换内容要重跑：第一次用样例，第二次换成 1 秒静音，对比输出时长
     name = f"{marker}.wav"
@@ -85,8 +100,11 @@ def main() -> int:
                 import wave
                 with wave.open(str(target), "wb") as w:  # 换成 1 秒静音，修改时间和大小都会变
                     w.setnchannels(1); w.setsampwidth(2); w.setframerate(16000); w.writeframes(b"\0\0" * 16000)
-            pid, _ = submit(server, {"1": {"class_type": "ReaStemsLoadAudio", "inputs": {"source": name, "timeout_s": 10}},
+            pid, body = submit(server, {"1": {"class_type": "ReaStemsLoadAudio", "inputs": {"source": name, "timeout_s": 10}},
                                      "2": {"class_type": "ReaStemsSaveAudio", "inputs": {"audio": ["1", 0], "filename_prefix": f"rea_guard/{marker}"}}})
+            if not pid:
+                problems.append(f"第 {round_} 次提交被拒：{json.dumps(body, ensure_ascii=False)[:200]}")
+                break
             entry = wait(server, pid)
             files = entry.get("outputs", {}).get("2", {}).get("audio", [])
             if not files:
