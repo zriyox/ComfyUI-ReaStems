@@ -78,5 +78,24 @@ def configure(device: str) -> list[str]:
 
     os.environ["REA_VIDEO_MODELS"] = str(models_dir())
     chosen = providers_for(device, ort.get_available_providers(), _gpu_present())
+    if "CUDAExecutionProvider" in chosen:
+        _preload_cuda_dlls(ort)
     os.environ["REA_ORT_PROVIDERS"] = ",".join(chosen)
     return chosen
+
+
+_preloaded = False
+
+
+def _preload_cuda_dlls(ort) -> None:
+    """onnxruntime-gpu 是按 CUDA 12 + cuDNN 9 编的；ComfyUI 的 torch 可能是 CUDA 13（如 cu130），系统里没有 CUDA 12 的库。
+    装了 nvidia-*-cu12 的 pip 包时，preload_dlls() 能把它们先载进来；载不了就算了，onnxruntime 会退回 CPU，
+    摘要里的 ort_providers_used 能看出来。"""
+    global _preloaded
+    if _preloaded or not hasattr(ort, "preload_dlls"):
+        return
+    _preloaded = True
+    try:
+        ort.preload_dlls()
+    except Exception:  # noqa: BLE001  预加载只是尽力而为
+        pass
