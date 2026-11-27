@@ -9,7 +9,7 @@ import os
 import shutil
 from pathlib import Path
 
-# 和 ComfyUI-SAM3-GreenScreen 一样：部分环境（如 RunningHub）的 ffmpeg 不在 PATH，放在 ~/ai/bin
+# 和 ComfyUI-SAM3-GreenScreen 一样：PATH 里找不到时兜底找 ~/ai/bin/ffmpeg
 LEGACY_FFMPEG_BIN = Path.home() / "ai" / "bin" / "ffmpeg"
 MODELS_SUBDIR = "rea_stems"
 
