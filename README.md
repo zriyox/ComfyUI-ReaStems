@@ -9,7 +9,7 @@ ComfyUI custom nodes that split a soundtrack into **original / vocals / music / 
 | 依赖 | 说明 |
 |---|---|
 | ComfyUI | 带 `comfy_api.latest`（V3 节点接口）的版本 |
-| Python 包 | `onnxruntime-gpu>=1.20`（没显卡时照样跑 CPU）；torch / numpy 用 ComfyUI 自带的 |
+| Python 包 | `onnxruntime-gpu[cuda,cudnn]>=1.20,<2`（带 CUDA 12 / cuDNN 9 运行库，ComfyUI 的 torch 是 CUDA 13 时也能用 GPU；没显卡照样跑 CPU）；torch / numpy 用 ComfyUI 自带的 |
 | ffmpeg | 系统命令：PATH、`~/ai/bin/ffmpeg`，或环境变量 `REA_STEMS_FFMPEG_BIN` 指定 |
 | 模型 | `UVR-MDX-NET-Inst_HQ_3.onnx`（67 MB）、`bandit-v2-multi.onnx`（149 MB），放 `ComfyUI/models/rea_stems/`；首次运行自动下载并校验 SHA-256，也可先跑 `download_models.py` |
 
@@ -53,7 +53,7 @@ python ComfyUI-ReaStems/download_models.py   # 可选：预下载模型
 ## Notes / 说明
 
 - 显存：单条约 3.7 GB（T4 实测）。CUDA 执行器只在 `device=auto` 且看得到 GPU 时启用——没有驱动的机器上初始化 CUDA 执行器会段错误。
-- 速度（72 秒音频）：T4 约 22 秒；Mac CPU 约 80–110 秒。
+- 速度（72 秒音频的分离耗时）：RTX 5070 Ti 5.2 秒（显存峰值 3.9 GB，含 ComfyUI 自身）；T4 约 22 秒；5070Ti 机器 CPU 71 秒；Mac CPU 80–110 秒。四轨响度和 rea-video 逐位一致。
 - 测试：`tests/test_audio_runtime.py`（不需要 ComfyUI）；`tests/run_workflow.py <ComfyUI地址> <音频>` 对运行中的 ComfyUI 跑端到端。
 
 ## License

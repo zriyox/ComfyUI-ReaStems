@@ -6,6 +6,7 @@
 import json
 import sys
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 from pathlib import Path
@@ -20,6 +21,9 @@ def _get(url: str):
 
 
 def main() -> int:
+    if len(sys.argv) < 3:
+        print(__doc__)
+        return 1
     server, source = sys.argv[1].rstrip("/"), sys.argv[2]
     device = sys.argv[3] if len(sys.argv) > 3 else "auto"
     prompt = json.loads(WORKFLOW.read_text())
@@ -27,8 +31,16 @@ def main() -> int:
     prompt["2"]["inputs"]["device"] = device
     req = urllib.request.Request(server + "/prompt", data=json.dumps({"prompt": prompt}).encode(),
                                  headers={"Content-Type": "application/json"})
-    with urllib.request.urlopen(req, timeout=30) as r:
-        pid = json.load(r)["prompt_id"]
+    try:
+        with urllib.request.urlopen(req, timeout=30) as r:
+            submitted = json.load(r)
+    except urllib.error.HTTPError as e:  # ComfyUI 拒收（节点没装、入参不对）时回 400 + node_errors
+        print("提交被拒：", e.read().decode()[:2000])
+        return 1
+    if "prompt_id" not in submitted or submitted.get("node_errors"):
+        print("提交被拒：", json.dumps(submitted, ensure_ascii=False)[:2000])
+        return 1
+    pid = submitted["prompt_id"]
     t0 = time.monotonic()
     while True:
         hist = _get(f"{server}/history/{pid}")

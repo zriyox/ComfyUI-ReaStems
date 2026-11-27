@@ -23,6 +23,8 @@ from ._audio import read_wav, silent, write_wav
 from ._runtime import configure, ensure_ffmpeg_on_path
 
 STEM_NAMES = ("original", "vocals", "music", "effects")
+# 各轨真实格式（stems.py 写 44.1k 立体声，effects.py 写 48k 单声道），缺轨时补同格式的静音
+STEM_FORMAT = {"original": (44100, 2), "vocals": (44100, 2), "music": (44100, 2), "effects": (48000, 1)}
 _used = threading.local()
 
 
@@ -149,13 +151,17 @@ class ReaStemsSeparate(io.ComfyNode):
             finally:
                 used, _used.providers = list(dict.fromkeys(_used.providers)), None
             took = round(time.monotonic() - t0, 2)
-            outs = []
+            outs, missing = [], []
             for name in STEM_NAMES:
                 f = work / "stems" / f"{name}.wav"
-                outs.append(_to_audio(*(read_wav(f) if f.is_file() else silent())))
+                if f.is_file():
+                    outs.append(_to_audio(*read_wav(f)))
+                else:
+                    missing.append(name)
+                    outs.append(_to_audio(*silent(*STEM_FORMAT[name])))
         summary = {k: (Path(v).name if k in STEM_NAMES and isinstance(v, str) else v) for k, v in got.items()}
         gpu = torch.cuda.get_device_name(0) if "CUDAExecutionProvider" in used and torch.cuda.is_available() else None
-        summary.update({"separate_s": took, "providers_configured": configured, "ort_providers_used": used,
+        summary.update({"stems_missing": missing, "separate_s": took, "providers_configured": configured, "ort_providers_used": used,
                         "gpu_model": gpu})
         return io.NodeOutput(*outs, json.dumps(summary, ensure_ascii=False))
 

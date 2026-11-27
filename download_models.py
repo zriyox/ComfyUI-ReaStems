@@ -13,7 +13,7 @@ HERE = Path(__file__).resolve().parent
 
 def main() -> None:
     if len(sys.argv) > 1:
-        target = Path(sys.argv[1]).expanduser()
+        target = Path(sys.argv[1]).expanduser().resolve()
     elif os.getenv("REA_VIDEO_MODELS"):
         target = Path(os.environ["REA_VIDEO_MODELS"]).expanduser()
     else:
