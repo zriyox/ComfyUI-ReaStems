@@ -41,6 +41,12 @@ def _from_audio(audio: dict) -> tuple[np.ndarray, int]:
     return wave[0].detach().float().cpu().numpy(), int(audio["sample_rate"])
 
 
+def _is_gpu_oom(e: BaseException) -> bool:
+    """onnxruntime CUDA 分不到显存时报 BFCArena "Failed to allocate memory"，也可能是 CUDA out of memory。"""
+    msg = str(e).lower()
+    return "failed to allocate memory" in msg or "out of memory" in msg
+
+
 def _track_sessions() -> None:
     """记下 ONNX 会话真正用上的执行器：CUDA 加载失败时 onnxruntime 会静默退回 CPU。"""
     import onnxruntime as ort
@@ -146,8 +152,18 @@ class ReaStemsSeparate(io.ComfyNode):
             write_wav(samples, rate, src)
             _used.providers = []
             t0 = time.monotonic()
+            oom_fallback = False
             try:
-                got = extract_stems(src, work)
+                try:
+                    got = extract_stems(src, work)
+                except Exception as e:  # noqa: BLE001  只认显存不够这一种，其余照常抛
+                    if "CUDAExecutionProvider" not in configured or not _is_gpu_oom(e):
+                        raise
+                    # GPU 和别的程序共用（实测：同机 vLLM 占满显存）时，CUDA 分不到显存就退回 CPU 重跑一次
+                    oom_fallback = True
+                    configured = configure("cpu")
+                    _used.providers = []
+                    got = extract_stems(src, work)
             finally:
                 used, _used.providers = list(dict.fromkeys(_used.providers)), None
             took = round(time.monotonic() - t0, 2)
@@ -161,7 +177,7 @@ class ReaStemsSeparate(io.ComfyNode):
                     outs.append(_to_audio(*silent(*STEM_FORMAT[name])))
         summary = {k: (Path(v).name if k in STEM_NAMES and isinstance(v, str) else v) for k, v in got.items()}
         gpu = torch.cuda.get_device_name(0) if "CUDAExecutionProvider" in used and torch.cuda.is_available() else None
-        summary.update({"stems_missing": missing, "separate_s": took, "providers_configured": configured, "ort_providers_used": used,
+        summary.update({"stems_missing": missing, "cuda_oom_fallback": oom_fallback, "separate_s": took, "providers_configured": configured, "ort_providers_used": used,
                         "gpu_model": gpu})
         return io.NodeOutput(*outs, json.dumps(summary, ensure_ascii=False))
 

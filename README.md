@@ -52,7 +52,7 @@ python ComfyUI-ReaStems/download_models.py   # 可选：预下载模型
 
 ## Notes / 说明
 
-- 显存：单条约 3.7 GB（T4 实测）。CUDA 执行器只在 `device=auto` 且看得到 GPU 时启用——没有驱动的机器上初始化 CUDA 执行器会段错误。
+- 显存：单条约 3.7 GB（T4 实测）。选了 CUDA 却分不到显存（GPU 被别的程序占着）时，自动退回 CPU 重跑一次，摘要 `cuda_oom_fallback=true`；其它错误照常报。CUDA 执行器只在 `device=auto` 且看得到 GPU 时启用——没有驱动的机器上初始化 CUDA 执行器会段错误。
 - 速度（72 秒音频的分离耗时）：RTX 5070 Ti 5.2 秒（显存峰值 3.9 GB，含 ComfyUI 自身）；T4 约 22 秒；5070Ti 机器 CPU 71 秒；Mac CPU 80–110 秒。四轨响度和 rea-video 逐位一致。
 - 测试：`tests/test_audio_runtime.py`（不需要 ComfyUI）；`tests/run_workflow.py <ComfyUI地址> <音频>` 对运行中的 ComfyUI 跑端到端。
 
