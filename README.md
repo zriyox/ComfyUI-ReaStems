@@ -27,7 +27,7 @@ python ComfyUI-ReaStems/download_models.py   # 可选：预下载模型
 
 | 节点 | 输入 | 输出 | 说明 |
 |---|---|---|---|
-| `ReaStemsLoadAudio` 加载音频（URL / 路径） | `source`（http(s) 地址、绝对路径或 input 目录文件名）、`timeout_s` | AUDIO | 视频也可以，取第一条音轨；ffmpeg 解码 |
+| `ReaStemsLoadAudio` 加载音频（URL / 路径） | `source`（http(s) 地址，或 input 目录内的文件：文件名或绝对路径）、`timeout_s` | AUDIO | 视频也可以，取第一条音轨；ffmpeg 解码。input 目录外的路径直接拒绝；本地文件改了内容会重新跑，不吃旧缓存 |
 | `ReaStemsSeparate` 声音分离 | `audio`、`device`（auto / cuda / cpu） | 原声、人声、配乐、音效（AUDIO ×4）、摘要JSON（STRING） | 音频无声时四轨输出 0.1 秒静音，摘要 `ok=false` |
 | `ReaStemsSaveAudio` 保存音频（wav） | `audio`、`filename_prefix` | — | 16 位 wav 写进 output 目录，API 可取回 |
 | `ReaStemsSaveText` 保存文本 | `text`、`filename_prefix`、`extension` | — | STRING 连线不会被 API 回传，落成文件才能取回 |

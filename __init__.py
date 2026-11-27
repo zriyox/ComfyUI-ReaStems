@@ -23,6 +23,7 @@ from ._audio import read_wav, silent, write_wav
 from ._runtime import configure, ensure_ffmpeg_on_path
 
 STEM_NAMES = ("original", "vocals", "music", "effects")
+TEXT_EXTENSIONS = ("json", "txt")
 # 各轨真实格式（stems.py 写 44.1k 立体声，effects.py 写 48k 单声道），缺轨时补同格式的静音
 STEM_FORMAT = {"original": (44100, 2), "vocals": (44100, 2), "music": (44100, 2), "effects": (48000, 1)}
 _used = threading.local()
@@ -74,6 +75,21 @@ def _save_path(prefix: str, ext: str) -> tuple[Path, str, str]:
     return Path(full_dir) / filename, filename, subfolder
 
 
+def _is_url(source: str) -> bool:
+    return source.startswith(("http://", "https://"))
+
+
+def _resolve_input_file(source: str) -> Path:
+    """API 传来的路径不可信：只认 input 目录内的文件（解析软链后再判断），防止读到机器上别的文件。"""
+    input_dir = folder_paths.get_input_directory()
+    candidate = Path(source) if Path(source).is_absolute() else Path(input_dir) / source
+    if not folder_paths.is_within_directory(input_dir, str(candidate)):
+        raise ValueError(f"只允许 input 目录内的文件：{source}")
+    if not candidate.is_file():
+        raise FileNotFoundError(f"找不到音频文件：{source}")
+    return candidate
+
+
 class ReaStemsLoadAudio(io.ComfyNode):
     @classmethod
     def define_schema(cls):
@@ -83,11 +99,23 @@ class ReaStemsLoadAudio(io.ComfyNode):
             category="audio/rea_stems",
             description="从 http(s) 地址、本机路径或 ComfyUI input 目录里的文件名加载音频或视频的音轨，用 ffmpeg 解码。",
             inputs=[
-                io.String.Input("source", default="", tooltip="http(s) 地址（如 COS 签名地址）、绝对路径，或 input 目录下的文件名。视频也行，取第一条音轨。"),
+                io.String.Input("source", default="", tooltip="http(s) 地址（如 COS 签名地址），或 input 目录下的文件（文件名或绝对路径，必须在 input 目录内）。视频也行，取第一条音轨。"),
                 io.Int.Input("timeout_s", default=120, min=5, max=1800, tooltip="下载超时（秒）。"),
             ],
             outputs=[io.Audio.Output("audio")],
         )
+
+    @classmethod
+    def fingerprint_inputs(cls, source: str, timeout_s: int = 120):
+        """本地文件按 路径+修改时间+大小 判断要不要重跑（同名文件换了内容不吃旧缓存）；URL 按地址本身。"""
+        source = (source or "").strip()
+        if _is_url(source):
+            return source
+        try:
+            st = _resolve_input_file(source).stat()
+        except (OSError, ValueError):
+            return source
+        return f"{source}|{st.st_mtime_ns}|{st.st_size}"
 
     @classmethod
     def execute(cls, source: str, timeout_s: int = 120) -> io.NodeOutput:
@@ -96,17 +124,13 @@ class ReaStemsLoadAudio(io.ComfyNode):
             raise ValueError("source 为空")
         ffmpeg = ensure_ffmpeg_on_path()
         with tempfile.TemporaryDirectory(prefix="rea_stems_load_") as d:
-            if source.startswith(("http://", "https://")):
+            if _is_url(source):
                 local = Path(d) / "download"
                 with urllib.request.urlopen(source, timeout=timeout_s) as r, local.open("wb") as f:
                     while chunk := r.read(1 << 20):
                         f.write(chunk)
             else:
-                local = Path(source).expanduser()
-                if not local.is_absolute():
-                    local = Path(folder_paths.get_input_directory()) / source
-                if not local.is_file():
-                    raise FileNotFoundError(f"找不到音频文件：{local}")
+                local = _resolve_input_file(source)
             wav = Path(d) / "audio.wav"
             r = subprocess.run([str(ffmpeg), "-v", "error", "-y", "-i", str(local), "-vn", "-map", "0:a:0",
                                 "-c:a", "pcm_s16le", str(wav)], capture_output=True, text=True)
@@ -220,7 +244,7 @@ class ReaStemsSaveText(io.ComfyNode):
             inputs=[
                 io.String.Input("text", force_input=True),
                 io.String.Input("filename_prefix", default="rea_stems/summary"),
-                io.Combo.Input("extension", options=["json", "txt"], default="json"),
+                io.Combo.Input("extension", options=list(TEXT_EXTENSIONS), default="json"),
             ],
             is_output_node=True,
             outputs=[],
@@ -228,6 +252,8 @@ class ReaStemsSaveText(io.ComfyNode):
 
     @classmethod
     def execute(cls, text: str, filename_prefix: str = "rea_stems/summary", extension: str = "json") -> io.NodeOutput:
+        if extension not in TEXT_EXTENSIONS:  # API 能绕过下拉框传任意值，落盘前再校验
+            raise ValueError(f"extension 只能是 {', '.join(TEXT_EXTENSIONS)}：{extension!r}")
         path, filename, subfolder = _save_path(filename_prefix, extension)
         path.write_text(text if isinstance(text, str) else str(text), encoding="utf-8")
         return io.NodeOutput(ui={"text": [text], "files": [{"filename": filename, "subfolder": subfolder, "type": "output"}]})
