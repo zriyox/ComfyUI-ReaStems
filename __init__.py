@@ -41,7 +41,7 @@ def _from_audio(audio: dict) -> tuple[np.ndarray, int]:
     return wave[0].detach().float().cpu().numpy(), int(audio["sample_rate"])
 
 
-def _is_gpu_oom(e: BaseException) -> bool:
+def _is_gpu_oom(e: BaseException | str) -> bool:
     """onnxruntime CUDA 分不到显存时报 BFCArena "Failed to allocate memory"，也可能是 CUDA out of memory。"""
     msg = str(e).lower()
     return "failed to allocate memory" in msg or "out of memory" in msg
@@ -156,6 +156,9 @@ class ReaStemsSeparate(io.ComfyNode):
             try:
                 try:
                     got = extract_stems(src, work)
+                    # extract_stems 把主模型（UVR）的异常吃掉、返回 ok=False + reason，这种显存不够也要退回 CPU
+                    if not got.get("ok") and _is_gpu_oom(got.get("reason", "")):
+                        raise RuntimeError(got["reason"])
                 except Exception as e:  # noqa: BLE001  只认显存不够这一种，其余照常抛
                     if "CUDAExecutionProvider" not in configured or not _is_gpu_oom(e):
                         raise
