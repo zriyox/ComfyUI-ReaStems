@@ -1,0 +1,9 @@
+{
+  "1": {"class_type": "ReaStemsLoadAudio", "inputs": {"source": "https://example.com/audio.flac", "timeout_s": 120}},
+  "2": {"class_type": "ReaStemsSeparate", "inputs": {"audio": ["1", 0], "device": "auto"}},
+  "3": {"class_type": "ReaStemsSaveAudio", "inputs": {"audio": ["2", 0], "filename_prefix": "rea_stems/original"}},
+  "4": {"class_type": "ReaStemsSaveAudio", "inputs": {"audio": ["2", 1], "filename_prefix": "rea_stems/vocals"}},
+  "5": {"class_type": "ReaStemsSaveAudio", "inputs": {"audio": ["2", 2], "filename_prefix": "rea_stems/music"}},
+  "6": {"class_type": "ReaStemsSaveAudio", "inputs": {"audio": ["2", 3], "filename_prefix": "rea_stems/effects"}},
+  "7": {"class_type": "ReaStemsSaveText", "inputs": {"text": ["2", 4], "filename_prefix": "rea_stems/summary", "extension": "json"}}
+}

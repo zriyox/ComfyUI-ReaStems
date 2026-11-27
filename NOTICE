@@ -1,0 +1,14 @@
+ComfyUI-ReaStems
+Copyright 2026 zriyox
+
+Licensed under the Apache License, Version 2.0.
+
+This product includes code from rea-video (https://github.com/JuneYaooo/rea-video, commit 78160e0):
+  rea_stems/stems.py and rea_stems/effects.py are unmodified copies of rea_video/stems.py and rea_video/effects.py;
+  rea_stems/util.py contains functions copied verbatim from rea_video/util.py.
+  rea-video — Copyright 2026 JuneYaooo — Licensed under the Apache License, Version 2.0.
+
+Model weights are not included; download_models.py fetches them from their original sources and checks SHA-256:
+  UVR-MDX-NET-Inst_HQ_3.onnx — Ultimate Vocal Remover public model repo (https://github.com/TRvlvr/model_repo).
+  bandit-v2-multi.onnx — BandIt v2 (Watcharasupat et al., "Remastering Divide and Remaster", arXiv 2407.07275),
+    weights CC BY-SA 4.0, ONNX conversion with unchanged weights.

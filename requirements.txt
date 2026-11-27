@@ -1,0 +1,5 @@
+# ComfyUI 自带 torch / numpy，这里不重复列。
+# 声音分离的两个 ONNX 模型（UVR MDX-Net、BandIt v2）。GPU 环境用 onnxruntime-gpu（CUDA 12 + cuDNN 9），
+# 没有显卡时它照样能跑 CPU。不要和 CPU 版 onnxruntime 同时装。
+onnxruntime-gpu>=1.20
+# 另需系统里有 ffmpeg 命令（PATH、~/ai/bin/ffmpeg，或用 REA_STEMS_FFMPEG_BIN 指定）。

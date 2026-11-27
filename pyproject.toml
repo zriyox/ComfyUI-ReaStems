@@ -1,0 +1,18 @@
+[project]
+name = "comfyui-reastems"
+version = "1.0.0"
+description = "声音分离 ComfyUI 节点：原声 / 人声 / 配乐 / 音效（rea-video 的 UVR MDX-Net + BandIt v2，结果一致）"
+license = "Apache-2.0"
+requires-python = ">=3.10"
+dependencies = ["onnxruntime-gpu>=1.20"]
+
+[project.urls]
+Repository = "https://github.com/zriyox/ComfyUI-ReaStems"
+
+[tool.comfy]
+PublisherId = "zriyox"
+DisplayName = "ReaStems 声音分离"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "--import-mode=importlib"
